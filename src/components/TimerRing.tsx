@@ -1,7 +1,16 @@
 import { useMemo } from 'react';
 import { Clock } from 'lucide-react';
-import type { TimerMode, TimerPhase, TimerStatus } from '../types/timer';
-import { formatClockTime, formatCountdown } from '../utils/time';
+import type {
+  DisplayMode,
+  TimerMode,
+  TimerPhase,
+  TimerStatus,
+} from '../types/timer';
+import {
+  formatCalmDisplay,
+  formatClockTime,
+  formatCountdown,
+} from '../utils/time';
 
 interface TimerRingProps {
   remainingMs: number;
@@ -9,9 +18,12 @@ interface TimerRingProps {
   phase: TimerPhase;
   status: TimerStatus;
   mode: TimerMode;
+  displayMode: DisplayMode;
   projectedEndTimestamp: number;
   targetIsTomorrow: boolean;
   isFocusMode: boolean;
+  onCycleDisplayMode: () => void;
+  modeHintLabel: string | null;
 }
 
 const SIZE = 360;
@@ -66,22 +78,34 @@ export function TimerRing({
   phase,
   status,
   mode,
+  displayMode,
   projectedEndTimestamp,
   targetIsTomorrow,
   isFocusMode,
+  onCycleDisplayMode,
+  modeHintLabel,
 }: TimerRingProps) {
   const palette = PHASE_PALETTE[phase];
-  const formatted = formatCountdown(remainingMs);
   const endClockStr = formatClockTime(projectedEndTimestamp);
+
+  const isZenActive = displayMode === 'zen' && status !== 'idle';
+  const isCalmVisual = displayMode === 'calm' || displayMode === 'zen';
+
+  const preciseFormatted = formatCountdown(remainingMs);
+  const calmFormatted = formatCalmDisplay(remainingMs, {
+    isIdle: status === 'idle',
+    preserveIdleSeconds: mode === 'duration',
+  });
 
   const clampedProgress = Math.max(0, Math.min(1, progress));
   const strokeDashoffset = CIRCUMFERENCE * (1 - clampedProgress);
 
-  // Leading-edge tip coordinates (starting from 12 o'clock, moving clockwise)
+  // Leading-edge tip coordinates (shown ONLY in 'precise' mode to avoid visual motion in calm/zen)
   const tipAngleRad = (-90 + clampedProgress * 360) * (Math.PI / 180);
   const tipX = CENTER + RADIUS * Math.cos(tipAngleRad);
   const tipY = CENTER + RADIUS * Math.sin(tipAngleRad);
   const showTip =
+    displayMode === 'precise' &&
     status !== 'idle' &&
     status !== 'finished' &&
     status !== 'overtime' &&
@@ -134,28 +158,102 @@ export function TimerRing({
     return `Ende ${endClockStr}`;
   })();
 
-  // Container-query proportional digit sizing: always maximizes readability inside the ring
-  const digitFontSize = formatted.hasHours
-    ? formatted.isNegative
-      ? 'text-[14.8cqi]'
-      : 'text-[16.2cqi]'
-    : formatted.isNegative
-    ? 'text-[19.8cqi]'
-    : 'text-[23cqi]';
+  // Determine hero readout (text, optional unit label, font size) based on displayMode
+  const readout = (() => {
+    if (isZenActive) {
+      return {
+        primary: endClockStr,
+        unit:
+          status === 'overtime' || status === 'finished'
+            ? 'ZIEL WAR'
+            : 'ENDE',
+        fontSize: 'text-[25cqi]',
+        showBottomEndClock: false,
+        ariaText:
+          status === 'overtime' || status === 'finished'
+            ? `Überzug, Ziel war ${endClockStr}`
+            : `Ende um ${endClockStr}`,
+      };
+    }
 
-  const isExpanded = isFocusMode || status === 'overtime' || status === 'finished';
+    if (displayMode === 'precise') {
+      const fontSize = preciseFormatted.hasHours
+        ? preciseFormatted.isNegative
+          ? 'text-[14.8cqi]'
+          : 'text-[16.2cqi]'
+        : preciseFormatted.isNegative
+        ? 'text-[19.8cqi]'
+        : 'text-[23cqi]';
+
+      return {
+        primary: preciseFormatted.text,
+        unit: null,
+        fontSize,
+        showBottomEndClock: true,
+        ariaText: `Verbleibende Zeit ${preciseFormatted.text}`,
+      };
+    }
+
+    // 'calm' mode (and 'zen' while idle so setup values remain clearly visible)
+    if (!calmFormatted.isSeconds && calmFormatted.unit) {
+      const fontSize = calmFormatted.isHoursMinutes
+        ? calmFormatted.isNegative
+          ? 'text-[21cqi]'
+          : 'text-[24.5cqi]'
+        : calmFormatted.primary.length >= 3
+        ? 'text-[27cqi]'
+        : 'text-[32cqi]';
+
+      return {
+        primary: calmFormatted.primary,
+        unit: calmFormatted.unit,
+        fontSize,
+        showBottomEndClock: true,
+        ariaText: `Verbleibende Zeit ${calmFormatted.tabLabel}`,
+      };
+    }
+
+    // Final minute (<= 60s) or custom seconds in idle
+    const fontSize = calmFormatted.isNegative
+      ? 'text-[19.8cqi]'
+      : calmFormatted.primary.length >= 7
+      ? 'text-[16.2cqi]'
+      : 'text-[23cqi]';
+
+    return {
+      primary: calmFormatted.primary,
+      unit: null,
+      fontSize,
+      showBottomEndClock: true,
+      ariaText: `Verbleibende Zeit ${calmFormatted.primary}`,
+    };
+  })();
+
+  const isExpanded =
+    isFocusMode || status === 'overtime' || status === 'finished';
+
+  // Keep status dot completely static in calm/zen while running to eliminate peripheral motion
+  const shouldPulseDot =
+    !isCalmVisual && (status === 'running' || status === 'overtime');
 
   return (
-    <div
-      className={`timer-ring-container relative mx-auto flex shrink-0 items-center justify-center transition-all duration-500 ease-out select-none aspect-square ${
+    <button
+      type="button"
+      onClick={(e) => {
+        onCycleDisplayMode();
+        // Blur so global Spacebar shortcut always stays Start/Pause on desktop
+        e.currentTarget.blur();
+      }}
+      aria-label={`${readout.ariaText}. Tippen zum Wechseln der Ansicht.`}
+      title="Tippen zum Wechseln der Ansicht (Ruhig · Präzise · Zen)"
+      className={`timer-ring-container group relative mx-auto flex shrink-0 items-center justify-center rounded-full outline-none transition-all duration-500 ease-out select-none aspect-square cursor-pointer focus-visible:ring-2 focus-visible:ring-sky-400/50 active:scale-[0.99] ${
         isExpanded ? 'timer-ring-focus' : 'timer-ring-idle'
       }`}
     >
       <svg
         viewBox={`0 0 ${SIZE} ${SIZE}`}
         className="h-full w-full overflow-visible"
-        role="img"
-        aria-label={`Verbleibende Zeit ${formatted.text}`}
+        aria-hidden="true"
       >
         <defs>
           <linearGradient
@@ -179,7 +277,7 @@ export function TimerRing({
         </defs>
 
         {/* Subtle horological dial ticks */}
-        <g aria-hidden="true">
+        <g>
           {ticks.map((t, idx) => (
             <line
               key={idx}
@@ -243,7 +341,7 @@ export function TimerRing({
           />
         )}
 
-        {/* Luminous leading-edge bead */}
+        {/* Luminous leading-edge bead (precise mode only) */}
         {showTip && (
           <g>
             <circle
@@ -262,7 +360,7 @@ export function TimerRing({
       <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center px-[9%] text-center">
         {/* Status pill */}
         <div
-          className={`mb-[3.5cqi] inline-flex items-center gap-1.5 rounded-full border px-3 py-0.5 text-[clamp(10px,3.1cqi,12.5px)] font-semibold tracking-[0.14em] uppercase transition-colors duration-500 ${
+          className={`mb-[3.2cqi] inline-flex items-center gap-1.5 rounded-full border px-3 py-0.5 text-[clamp(10px,3.1cqi,12.5px)] font-semibold tracking-[0.14em] uppercase transition-colors duration-500 ${
             status === 'idle'
               ? 'border-white/[0.09] bg-white/[0.04] text-[#959EB4]'
               : `${palette.badgeBg} ${palette.badgeText}`
@@ -271,9 +369,7 @@ export function TimerRing({
           {status !== 'idle' && (
             <span
               className={`h-1.5 w-1.5 rounded-full ${
-                status === 'running' || status === 'overtime'
-                  ? 'animate-pulse'
-                  : ''
+                shouldPulseDot ? 'animate-pulse' : ''
               }`}
               style={{ backgroundColor: palette.dot }}
             />
@@ -281,19 +377,44 @@ export function TimerRing({
           {statusLabel}
         </div>
 
-        {/* Main countdown digits — high-contrast & proportional to ring */}
+        {/* Main display digits — calm minutes, precise countdown, or zen target clock */}
         <div
-          className={`tabular-nums font-normal leading-none tracking-[-0.035em] drop-shadow-[0_2px_18px_rgba(0,0,0,0.45)] transition-colors duration-500 ${digitFontSize} ${palette.digitTint}`}
+          className={`tabular-nums font-normal leading-none tracking-[-0.035em] drop-shadow-[0_2px_18px_rgba(0,0,0,0.45)] transition-colors duration-500 ${readout.fontSize} ${palette.digitTint}`}
         >
-          {formatted.text}
+          {readout.primary}
         </div>
 
-        {/* Target end-time readout */}
-        <div className="mt-[4cqi] inline-flex items-center gap-1.5 text-[clamp(13px,4.4cqi,17px)] font-medium tracking-[0.01em] text-[#B8C0D4]">
-          <Clock className="h-[clamp(13px,4cqi,16px)] w-[clamp(13px,4cqi,16px)] text-[#818BA3]" />
-          <span className="tabular-nums">{endLabel}</span>
+        {/* Unit sub-label (MIN / STD : MIN / ENDE / ZIEL WAR) */}
+        {readout.unit && (
+          <div className="mt-[1.6cqi] text-[clamp(10.5px,3.5cqi,14px)] font-semibold tracking-[0.26em] uppercase text-[#9AA3B8]">
+            {readout.unit}
+          </div>
+        )}
+
+        {/* Target end-time readout (hidden in active Zen mode since end time is already the hero) */}
+        {readout.showBottomEndClock && (
+          <div
+            className={`inline-flex items-center gap-1.5 text-[clamp(13px,4.3cqi,17px)] font-medium tracking-[0.01em] text-[#B8C0D4] ${
+              readout.unit ? 'mt-[3cqi]' : 'mt-[4cqi]'
+            }`}
+          >
+            <Clock className="h-[clamp(13px,4cqi,16px)] w-[clamp(13px,4cqi,16px)] text-[#818BA3]" />
+            <span className="tabular-nums">{endLabel}</span>
+          </div>
+        )}
+
+        {/* Brief transient toast after tapping the ring to cycle view mode */}
+        <div
+          aria-live="polite"
+          className={`absolute bottom-[11%] left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full border border-white/[0.12] bg-[#121520]/90 px-3 py-1 text-[clamp(10px,3cqi,12px)] font-medium tracking-[0.04em] text-[#DCE2F0] shadow-lg backdrop-blur-md transition-all duration-300 ${
+            modeHintLabel
+              ? 'translate-y-0 opacity-100'
+              : 'translate-y-1 opacity-0'
+          }`}
+        >
+          {modeHintLabel ?? '\u00A0'}
         </div>
       </div>
-    </div>
+    </button>
   );
 }

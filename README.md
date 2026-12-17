@@ -7,6 +7,10 @@ Ein minimalistischer, dunkler **Meeting-Timer als Progressive Web App (PWA)** �
 - **Zwei Timer-Modi:**
   - **Dauer-Modus:** Schnellwahl-Presets (`5m` bis `60m`), `±1m`/`±5m`-Stepper sowie exakte freie Eingabe (`Std : Min : Sek`).
   - **Ziel-Uhrzeit-Modus:** Timer bis zu einer festen Uhrzeit (z. B. `14:30`) inkl. automatisch berechneter Viertelstunden-Schnellwahlchips und Live-Dauer-Vorschau.
+- **Drei Anzeige-Modi gegen Sekunden-Ablenkung (per Tippen auf den Ring oder Einstellungen):**
+  - **Ruhig *(Standard)*:** Zeigt nur ganze Minuten (`19 MIN`) ohne Sekunden-Flackern und ohne blinkende Indikatoren — schaltet erst in der letzten Minute automatisch auf Sekunden um.
+  - **Präzise:** Durchgängig sekundengenaue Anzeige (`19:59`) mit laufender Ring-Spitze.
+  - **Zen:** Maximale Ruhe — zeigt im laufenden Betrieb nur den Fortschrittsring und die feste Ziel-Uhrzeit (`14:30`).
 - **Smartphone-first Lesbarkeit:**
   - Präzisions-Fortschrittsring mit proportional skalierten, tabellarischen Ziffern (`tabular-nums`) und Live-Endzeit (`Ende HH:MM`).
   - Dediziertes **2-Spalten-Querformat-Layout** für Smartphones, die quer auf dem Tisch liegen.
@@ -20,7 +24,7 @@ Ein minimalistischer, dunkler **Meeting-Timer als Progressive Web App (PWA)** �
   - **Sanfter Web-Audio-Gong** bei Ablauf und optionaler Vorwarnton (komplett offline synthetisiert).
   - **Screen Wake Lock** hält das Display während eines laufenden Timers automatisch wach.
   - Zeitstempel-basiert & im `localStorage` gespeichert (läuft auch nach Tab-Wechsel oder Reload sekundengenau weiter).
-  - Tastaturkürzel am Desktop: `Leertaste` (Start/Pause), `R` (Reset), `M` (Ton), `F` (Vollbild).
+  - Tastaturkürzel am Desktop: `Leertaste` (Start/Pause), `V` (Ansicht wechseln), `R` (Reset), `M` (Ton), `F` (Vollbild).
 
 ## Lokal starten
 

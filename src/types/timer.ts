@@ -4,10 +4,13 @@ export type TimerStatus = 'idle' | 'running' | 'paused' | 'finished' | 'overtime
 
 export type TimerPhase = 'normal' | 'warning' | 'overtime';
 
+export type DisplayMode = 'calm' | 'precise' | 'zen';
+
 export interface TimerSettings {
   soundEnabled: boolean;
   warningSoundEnabled: boolean;
   overtimeEnabled: boolean;
+  displayMode: DisplayMode;
 }
 
 export interface PersistedTimerState {

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type {
+  DisplayMode,
   PersistedTimerState,
   TimerMode,
   TimerPhase,
@@ -7,6 +8,7 @@ import type {
   TimerStatus,
 } from '../types/timer';
 import {
+  formatCalmDisplay,
   formatClockTime,
   formatCountdown,
   getDefaultTargetTime,
@@ -27,7 +29,14 @@ const DEFAULT_SETTINGS: TimerSettings = {
   soundEnabled: true,
   warningSoundEnabled: true,
   overtimeEnabled: true,
+  displayMode: 'calm',
 };
+
+const DISPLAY_MODE_ORDER: DisplayMode[] = ['calm', 'precise', 'zen'];
+
+function isValidDisplayMode(value: unknown): value is DisplayMode {
+  return value === 'calm' || value === 'precise' || value === 'zen';
+}
 
 function loadSettings(): TimerSettings {
   try {
@@ -47,6 +56,9 @@ function loadSettings(): TimerSettings {
         typeof parsed.overtimeEnabled === 'boolean'
           ? parsed.overtimeEnabled
           : DEFAULT_SETTINGS.overtimeEnabled,
+      displayMode: isValidDisplayMode(parsed.displayMode)
+        ? parsed.displayMode
+        : DEFAULT_SETTINGS.displayMode,
     };
   } catch {
     return DEFAULT_SETTINGS;
@@ -327,7 +339,7 @@ export function useTimer() {
     return nowMs + state.durationMs;
   }, [state, nowMs, targetResolution]);
 
-  // Sync browser tab title while active
+  // Sync browser tab title while active (calm in 'calm' & 'zen' modes to avoid tab flickering)
   useEffect(() => {
     if (state.status === 'idle') {
       document.title = state.title.trim()
@@ -335,11 +347,35 @@ export function useTimer() {
         : 'Meeting Timer';
       return;
     }
-    const formatted = formatCountdown(remainingMs).text;
+
     const prefix = state.status === 'paused' ? '⏸ ' : '';
-    const suffix = state.title.trim() ? ` · ${state.title.trim()}` : ' · Meeting Timer';
-    document.title = `${prefix}${formatted}${suffix}`;
-  }, [state.status, state.title, remainingMs]);
+    const suffix = state.title.trim()
+      ? ` · ${state.title.trim()}`
+      : ' · Meeting Timer';
+
+    let timeLabel: string;
+    if (settings.displayMode === 'zen') {
+      timeLabel =
+        state.status === 'overtime' || state.status === 'finished'
+          ? 'Überzug'
+          : `Bis ${formatClockTime(projectedEndTimestamp)}`;
+    } else if (settings.displayMode === 'calm') {
+      timeLabel = formatCalmDisplay(remainingMs).tabLabel;
+    } else {
+      timeLabel = formatCountdown(remainingMs).text;
+    }
+
+    const nextTitle = `${prefix}${timeLabel}${suffix}`;
+    if (document.title !== nextTitle) {
+      document.title = nextTitle;
+    }
+  }, [
+    state.status,
+    state.title,
+    remainingMs,
+    settings.displayMode,
+    projectedEndTimestamp,
+  ]);
 
   // Actions
   const setMode = useCallback((mode: TimerMode) => {
@@ -542,6 +578,14 @@ export function useTimer() {
     setSettings((prev) => ({ ...prev, ...patch }));
   }, []);
 
+  const cycleDisplayMode = useCallback(() => {
+    setSettings((prev) => {
+      const idx = DISPLAY_MODE_ORDER.indexOf(prev.displayMode);
+      const next = DISPLAY_MODE_ORDER[(idx + 1) % DISPLAY_MODE_ORDER.length];
+      return { ...prev, displayMode: next };
+    });
+  }, []);
+
   return {
     state,
     settings,
@@ -562,5 +606,6 @@ export function useTimer() {
     reset,
     extend,
     updateSettings,
+    cycleDisplayMode,
   };
 }

@@ -159,3 +159,139 @@ export function splitDurationMs(durationMs: number): {
   const seconds = totalSec % 60;
   return { hours, minutes, seconds };
 }
+
+export interface CalmDisplayParts {
+  primary: string;
+  unit: string | null;
+  isSeconds: boolean;
+  isHoursMinutes: boolean;
+  isNegative: boolean;
+  tabLabel: string;
+}
+
+/**
+ * Formats remaining time for the distraction-free "Ruhig" mode:
+ * - > 1 min remaining: rounded-up whole minutes ("19" + "MIN") or "1:15" + "STD : MIN"
+ * - <= 1 min remaining: seamless transition to precise seconds ("00:59" ... "00:00")
+ * - Overtime: first 60s as "+00:XX", afterwards calm "+1" + "MIN", "+2" + "MIN"
+ */
+export function formatCalmDisplay(
+  remainingMs: number,
+  options?: { isIdle?: boolean; preserveIdleSeconds?: boolean }
+): CalmDisplayParts {
+  const isIdle = Boolean(options?.isIdle);
+  const preserveIdleSeconds = Boolean(options?.preserveIdleSeconds);
+
+  if (remainingMs < 0) {
+    const overtimeSec = Math.floor(Math.abs(remainingMs) / 1000);
+    if (overtimeSec < 60) {
+      const precise = formatCountdown(remainingMs);
+      return {
+        primary: precise.text,
+        unit: null,
+        isSeconds: true,
+        isHoursMinutes: false,
+        isNegative: true,
+        tabLabel: precise.text,
+      };
+    }
+
+    const overtimeMin = Math.floor(overtimeSec / 60);
+    if (overtimeMin <= 60) {
+      return {
+        primary: `+${overtimeMin}`,
+        unit: 'MIN',
+        isSeconds: false,
+        isHoursMinutes: false,
+        isNegative: true,
+        tabLabel: `+${overtimeMin} min`,
+      };
+    }
+
+    const hours = Math.floor(overtimeMin / 60);
+    const mins = overtimeMin % 60;
+    return {
+      primary: `+${hours}:${pad2(mins)}`,
+      unit: 'STD : MIN',
+      isSeconds: false,
+      isHoursMinutes: true,
+      isNegative: true,
+      tabLabel: mins > 0 ? `+${hours}h ${mins}m` : `+${hours}h`,
+    };
+  }
+
+  if (remainingMs <= 0) {
+    return {
+      primary: '00:00',
+      unit: null,
+      isSeconds: true,
+      isHoursMinutes: false,
+      isNegative: false,
+      tabLabel: '00:00',
+    };
+  }
+
+  const totalSec = Math.ceil(remainingMs / 1000);
+
+  // If user configured custom non-zero seconds in Duration idle mode, show exact seconds
+  if (isIdle && preserveIdleSeconds && totalSec % 60 !== 0) {
+    const precise = formatCountdown(remainingMs);
+    return {
+      primary: precise.text,
+      unit: null,
+      isSeconds: true,
+      isHoursMinutes: false,
+      isNegative: false,
+      tabLabel: precise.text,
+    };
+  }
+
+  // Exactly 1 minute in idle looks cleaner as "1 MIN" than "01:00"
+  if (isIdle && totalSec === 60) {
+    return {
+      primary: '1',
+      unit: 'MIN',
+      isSeconds: false,
+      isHoursMinutes: false,
+      isNegative: false,
+      tabLabel: '1 min',
+    };
+  }
+
+  // Final minute (<= 60s): smooth transition to precise seconds
+  if (totalSec <= 60) {
+    const precise = formatCountdown(remainingMs);
+    return {
+      primary: precise.text,
+      unit: null,
+      isSeconds: true,
+      isHoursMinutes: false,
+      isNegative: false,
+      tabLabel: precise.text,
+    };
+  }
+
+  const totalMin = Math.ceil(totalSec / 60);
+  if (totalMin <= 60) {
+    return {
+      primary: String(totalMin),
+      unit: 'MIN',
+      isSeconds: false,
+      isHoursMinutes: false,
+      isNegative: false,
+      tabLabel: `${totalMin} min`,
+    };
+  }
+
+  const hours = Math.floor(totalMin / 60);
+  const mins = totalMin % 60;
+  return {
+    primary: `${hours}:${pad2(mins)}`,
+    unit: 'STD : MIN',
+    isSeconds: false,
+    isHoursMinutes: true,
+    isNegative: false,
+    tabLabel: mins > 0 ? `${hours}h ${mins}m` : `${hours}h`,
+  };
+}
+

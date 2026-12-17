@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Header } from './components/Header';
 import { ModeSetup } from './components/ModeSetup';
 import { SettingsPopover } from './components/SettingsPopover';
@@ -6,7 +6,20 @@ import { TimerControls } from './components/TimerControls';
 import { TimerRing } from './components/TimerRing';
 import { useTimer } from './hooks/useTimer';
 import { useWakeLock } from './hooks/useWakeLock';
+import type { DisplayMode } from './types/timer';
 import { unlockAudio } from './utils/sound';
+
+const DISPLAY_MODE_LABELS: Record<DisplayMode, string> = {
+  calm: 'Ansicht · Ruhig',
+  precise: 'Ansicht · Präzise',
+  zen: 'Ansicht · Zen',
+};
+
+const NEXT_DISPLAY_MODE: Record<DisplayMode, DisplayMode> = {
+  calm: 'precise',
+  precise: 'zen',
+  zen: 'calm',
+};
 
 export default function App() {
   const {
@@ -26,17 +39,42 @@ export default function App() {
     reset,
     extend,
     updateSettings,
+    cycleDisplayMode,
   } = useTimer();
 
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [modeHintLabel, setModeHintLabel] = useState<string | null>(null);
+  const hintTimerRef = useRef<number | null>(null);
 
   const isActive = state.status === 'running' || state.status === 'overtime';
   const isFocusMode = state.status === 'running';
   const wakeLock = useWakeLock(isActive);
 
+  const handleCycleDisplayMode = useCallback(() => {
+    const nextMode = NEXT_DISPLAY_MODE[settings.displayMode];
+    cycleDisplayMode();
+    setModeHintLabel(DISPLAY_MODE_LABELS[nextMode]);
+    if (hintTimerRef.current !== null) {
+      window.clearTimeout(hintTimerRef.current);
+    }
+    hintTimerRef.current = window.setTimeout(() => {
+      setModeHintLabel(null);
+      hintTimerRef.current = null;
+    }, 1600);
+  }, [settings.displayMode, cycleDisplayMode]);
+
+  useEffect(() => {
+    return () => {
+      if (hintTimerRef.current !== null) {
+        window.clearTimeout(hintTimerRef.current);
+      }
+    };
+  }, []);
+
   const fullscreenSupported =
-    typeof document !== 'undefined' && Boolean(document.documentElement.requestFullscreen);
+    typeof document !== 'undefined' &&
+    Boolean(document.documentElement.requestFullscreen);
 
   const toggleFullscreen = useCallback(() => {
     if (!fullscreenSupported) return;
@@ -70,6 +108,9 @@ export default function App() {
       if (e.code === 'Space') {
         e.preventDefault();
         toggleStartPause();
+      } else if (e.key === 'v' || e.key === 'V') {
+        e.preventDefault();
+        handleCycleDisplayMode();
       } else if (e.key === 'r' || e.key === 'R') {
         e.preventDefault();
         reset();
@@ -88,6 +129,7 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [
     toggleStartPause,
+    handleCycleDisplayMode,
     reset,
     settings.soundEnabled,
     updateSettings,
@@ -169,9 +211,12 @@ export default function App() {
             phase={phase}
             status={state.status}
             mode={state.mode}
+            displayMode={settings.displayMode}
             projectedEndTimestamp={projectedEndTimestamp}
             targetIsTomorrow={targetIsTomorrow}
             isFocusMode={isFocusMode}
+            onCycleDisplayMode={handleCycleDisplayMode}
+            modeHintLabel={modeHintLabel}
           />
         </div>
 

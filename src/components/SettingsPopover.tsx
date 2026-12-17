@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
-import { Bell, Clock4, Volume2, X } from 'lucide-react';
-import type { TimerSettings } from '../types/timer';
+import { Bell, Clock4, Eye, Volume2, X } from 'lucide-react';
+import type { DisplayMode, TimerSettings } from '../types/timer';
 import { playFinishGong, unlockAudio } from '../utils/sound';
 
 interface SettingsPopoverProps {
@@ -10,6 +10,30 @@ interface SettingsPopoverProps {
   onUpdate: (patch: Partial<TimerSettings>) => void;
   onClose: () => void;
 }
+
+const DISPLAY_MODE_OPTIONS: Array<{
+  value: DisplayMode;
+  label: string;
+  description: string;
+}> = [
+  {
+    value: 'calm',
+    label: 'Ruhig',
+    description:
+      'Nur ganze Minuten ohne Sekunden-Flackern – Sekunden erst ab der letzten Minute.',
+  },
+  {
+    value: 'precise',
+    label: 'Präzise',
+    description: 'Durchgängig sekundengenaue Anzeige mit laufender Ring-Spitze.',
+  },
+  {
+    value: 'zen',
+    label: 'Zen',
+    description:
+      'Maximale Ruhe im Meeting: nur Fortschrittsring und feste Ziel-Uhrzeit.',
+  },
+];
 
 interface ToggleRowProps {
   label: string;
@@ -78,6 +102,10 @@ export function SettingsPopover({
 
   if (!open) return null;
 
+  const activeModeInfo =
+    DISPLAY_MODE_OPTIONS.find((opt) => opt.value === settings.displayMode) ??
+    DISPLAY_MODE_OPTIONS[0];
+
   const handleTestSound = () => {
     unlockAudio();
     playFinishGong();
@@ -96,7 +124,7 @@ export function SettingsPopover({
       <div
         role="dialog"
         aria-label="Timer-Einstellungen"
-        className="fixed top-16 right-4 left-4 z-50 mx-auto max-w-sm rounded-3xl border border-white/[0.11] bg-[#11131B]/95 p-4 shadow-[0_24px_70px_rgba(0,0,0,0.65)] backdrop-blur-2xl sm:left-auto sm:right-6 sm:w-[340px]"
+        className="fixed top-16 right-4 left-4 z-50 mx-auto max-h-[calc(100dvh-5rem)] max-w-sm overflow-y-auto rounded-3xl border border-white/[0.11] bg-[#11131B]/95 p-4 shadow-[0_24px_70px_rgba(0,0,0,0.65)] backdrop-blur-2xl sm:left-auto sm:right-6 sm:w-[350px]"
       >
         <div className="mb-3 flex items-center justify-between px-2">
           <h2 className="text-[13px] font-semibold tracking-[0.06em] uppercase text-[#A4ACC0]">
@@ -110,6 +138,47 @@ export function SettingsPopover({
           >
             <X className="h-4 w-4" />
           </button>
+        </div>
+
+        {/* Display mode 3-way selector */}
+        <div className="mb-3 rounded-2xl border border-white/[0.07] bg-white/[0.025] p-3">
+          <div className="mb-2 flex items-center gap-1.5 text-[12.5px] font-medium text-[#ECEFF6]">
+            <Eye className="h-3.5 w-3.5 text-sky-300" />
+            <span>Anzeige-Modus</span>
+          </div>
+
+          <div
+            role="radiogroup"
+            aria-label="Anzeige-Modus wählen"
+            className="grid grid-cols-3 gap-1 rounded-xl bg-white/[0.04] p-1"
+          >
+            {DISPLAY_MODE_OPTIONS.map((opt) => {
+              const selected = settings.displayMode === opt.value;
+              return (
+                <button
+                  key={opt.value}
+                  type="button"
+                  role="radio"
+                  aria-checked={selected}
+                  onClick={() => onUpdate({ displayMode: opt.value })}
+                  className={`rounded-lg py-1.5 text-[12.5px] font-medium transition-all duration-150 cursor-pointer ${
+                    selected
+                      ? 'bg-sky-400/20 text-white shadow-[0_1px_8px_rgba(0,0,0,0.28)] ring-1 ring-sky-300/30'
+                      : 'text-[#8E95A9] hover:text-[#DCE1EC]'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              );
+            })}
+          </div>
+
+          <p className="mt-2 text-[11.5px] leading-snug text-[#8A93AA]">
+            {activeModeInfo.description}
+          </p>
+          <p className="mt-1 text-[11px] text-[#66708A]">
+            Tipp: Direktes Tippen auf den Ring wechselt die Ansicht.
+          </p>
         </div>
 
         <div className="space-y-1">
@@ -135,7 +204,7 @@ export function SettingsPopover({
 
           <ToggleRow
             label="Überzug weiterzählen"
-            description="Zählt nach 00:00 im roten Bereich hoch (+00:01)"
+            description="Zählt nach 00:00 im roten Bereich hoch"
             checked={settings.overtimeEnabled}
             onChange={(overtimeEnabled) => onUpdate({ overtimeEnabled })}
           />
@@ -167,6 +236,7 @@ export function SettingsPopover({
             <Clock4 className="h-3.5 w-3.5 shrink-0 text-[#66708A]" />
             <span>
               Kürzel: <kbd className="text-[#B4BCD0]">Leertaste</kbd> Start/Pause ·{' '}
+              <kbd className="text-[#B4BCD0]">V</kbd> Ansicht ·{' '}
               <kbd className="text-[#B4BCD0]">R</kbd> Reset ·{' '}
               <kbd className="text-[#B4BCD0]">M</kbd> Ton ·{' '}
               <kbd className="text-[#B4BCD0]">F</kbd> Vollbild
